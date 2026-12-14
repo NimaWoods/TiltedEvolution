@@ -38,6 +38,8 @@ Console::Setting bEnableGreetings{"Gameplay:bEnableGreetings", "Enables NPC gree
 Console::Setting bEnablePvp{"Gameplay:bEnablePvp", "Enables pvp", false};
 Console::Setting bSyncPlayerHomes{"Gameplay:bSyncPlayerHomes", "Sync chests and displays in player homes and other NoResetZones", false};
 Console::Setting bEnableDeathSystem{"Gameplay:bEnableDeathSystem", "Enables the custom multiplayer death system. Only disable it if you use another mod that replaces death", true};
+Console::Setting uReviveTimeSeconds{"Gameplay:uReviveTimeSeconds", "Seconds a downed player stays down before automatically respawning. Set to 0 to require a revive by another player", 5u};
+Console::Setting bSharedLoot{"Gameplay:bSharedLoot", "Shares loot between all players. Disable it so every player loots containers and picks up world items for themselves, nobody can take loot away from somebody else", true};
 Console::Setting uTimeScale{"Gameplay:uTimeScale", "How many seconds pass ingame for every real second (0 to 1000). Changing this can make the game unstable", 20u};
 Console::Setting bSyncPlayerCalendar{"Gameplay:bSyncPlayerCalendar", "Syncs up all player calendars to be the same day, month, and year. This uses the date of the player with the furthest ahead date at connection.", false};
 Console::Setting bAutoPartyJoin{"Gameplay:bAutoPartyJoin", "Join parties automatically, as long as there is only one party in the server", true};
@@ -149,6 +151,8 @@ ServerSettings GetSettings()
     settings.PvpEnabled = bEnablePvp;
     settings.SyncPlayerHomes = bSyncPlayerHomes;
     settings.DeathSystemEnabled = bEnableDeathSystem;
+    settings.ReviveTimeSeconds = uReviveTimeSeconds.value_as<uint32_t>();
+    settings.SharedLoot = bSharedLoot;
     settings.SyncPlayerCalendar = bSyncPlayerCalendar;
     settings.AutoPartyJoin = bAutoPartyJoin;
     settings.ConsoleCommandsAllowed = bAllowConsoleCommands;
@@ -188,6 +192,21 @@ GameServer::GameServer(Console::ConsoleRegistry& aConsole) noexcept
                      " absolutely know what you are doing!");
     }
 
+    if (bEnableDeathSystem && uReviveTimeSeconds.value_as<uint32_t>() == 0)
+    {
+        spdlog::info("uReviveTimeSeconds is 0, so downed players stay down until another player revives them. Players that play"
+                     " alone cannot get back up!");
+    }
+
+    if (!bSharedLoot)
+    {
+        spdlog::info("bSharedLoot is disabled: every player loots containers and picks up world items for themselves. Items can no"
+                     " longer be handed to other players through containers, and bSyncPlayerHomes no longer has an effect on chests.");
+
+        if (bSyncPlayerHomes)
+            spdlog::warn("bSyncPlayerHomes is enabled together with bSharedLoot=0. Container contents stay per player either way.");
+    }
+
     m_isPasswordProtected = strcmp(sPassword.value(), "") != 0;
 
     UpdateInfo();
@@ -220,6 +239,11 @@ bool GameServer::IsPublicServer() const noexcept
 bool GameServer::AllowsAutoPartyJoin() const noexcept
 {
     return bAutoPartyJoin && !IsPublicServer();
+}
+
+bool GameServer::IsLootShared() const noexcept
+{
+    return bSharedLoot.value_as<bool>();
 }
 
 void GameServer::Initialize()

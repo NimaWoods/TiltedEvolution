@@ -66,6 +66,8 @@ struct GameServer final : Server
     bool IsPasswordProtected() const noexcept { return m_isPasswordProtected; }
     [[nodiscard]] bool IsPublicServer() const noexcept;
     [[nodiscard]] bool AllowsAutoPartyJoin() const noexcept;
+    //! When false every player loots for themselves, world items are not removed for others either.
+    [[nodiscard]] bool IsLootShared() const noexcept;
 
     struct Uptime
     {

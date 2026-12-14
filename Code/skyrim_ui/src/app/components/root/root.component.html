@@ -1,5 +1,6 @@
 @if (inGame$ | async) {
   @if (!(menuOpen$ | async)) {
+    <app-compass-overlay></app-compass-overlay>
     <app-debug></app-debug>
     <app-group></app-group>
   }

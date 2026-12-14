@@ -1,0 +1,79 @@
+// Markers for the party members and the pings of the party. The strip is drawn on top of the vanilla
+// compass, so it stays transparent and does not take any input.
+//
+// The host has to span the full screen width: an absolutely positioned element without a width is
+// shrunk to fit its content, which would make the strip's percentage width resolve to zero and pile
+// every marker on the center pixel.
+:host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 6vh;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.compass-strip {
+  position: relative;
+  height: 100%;
+  margin: 0 auto;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2vh;
+
+  .icon {
+    width: 1.1vh;
+    height: 1.1vh;
+    background: #f2f2f2;
+    border: 0.15vh solid rgba(0, 0, 0, 0.75);
+    box-shadow: 0 0 0.4vh rgba(0, 0, 0, 0.8);
+    // Party members: a small arrow pointing up, so the side it comes from is readable at a glance.
+    clip-path: polygon(50% 0%, 100% 100%, 50% 75%, 0% 100%);
+  }
+
+  .distance {
+    font-size: 1.2vh;
+    font-weight: 600;
+    color: #eaeaea;
+    text-shadow: 0 0 0.3vh #000;
+    white-space: nowrap;
+  }
+
+  &.is-ping .icon {
+    width: 1.4vh;
+    height: 1.4vh;
+    background: #ffb03a;
+    clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  // A marker that left the visible arc is stuck to the edge, the outline makes that obvious.
+  &.is-clamped .icon {
+    background: #6f6f6f;
+  }
+
+  &.is-ping.is-clamped .icon {
+    background: #8a6020;
+    animation: none;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.75);
+    opacity: 0.65;
+  }
+}

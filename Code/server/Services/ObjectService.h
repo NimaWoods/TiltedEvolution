@@ -5,6 +5,7 @@
 struct World;
 struct PlayerLeaveCellEvent;
 struct ActivateRequest;
+struct RequestObjectRemove;
 struct LockChangeRequest;
 struct AssignObjectsRequest;
 struct ScriptAnimationRequest;
@@ -23,6 +24,7 @@ private:
     void OnActivate(const PacketEvent<ActivateRequest>&) const noexcept;
     void OnLockChange(const PacketEvent<LockChangeRequest>&) const noexcept;
     void OnScriptAnimationRequest(const PacketEvent<ScriptAnimationRequest>&) noexcept;
+    void OnObjectRemove(const PacketEvent<RequestObjectRemove>& acMessage) const noexcept;
 
     World& m_world;
 
@@ -31,4 +33,5 @@ private:
     entt::scoped_connection m_activateConnection;
     entt::scoped_connection m_lockChangeConnection;
     entt::scoped_connection m_scriptAnimationConnection;
+    entt::scoped_connection m_objectRemoveConnection;
 };

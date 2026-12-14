@@ -53,6 +53,10 @@ enum ClientOpcode : unsigned char
     kRequestCurrentWeather,
     kRequestSetWaypoint,
     kRequestRemoveWaypoint,
+    kRequestPartyPing,
+    kRequestPlayerRevive,
+    kRequestObjectRemove,
+    kRequestPlayerDownedState,
     kSetTimeCommandRequest,
     kRequestActionEvents,
     kClientOpcodeMax
@@ -114,6 +118,10 @@ enum ServerOpcode : unsigned char
     kNotifyWeatherChange,
     kNotifySetWaypoint,
     kNotifyRemoveWaypoint,
+    kNotifyPartyPing,
+    kNotifyPlayerRevive,
+    kNotifyObjectRemoved,
+    kNotifyPlayerDownedState,
     kNotifySetTimeResult,
     kNotifyActionEvents,
     kServerOpcodeMax

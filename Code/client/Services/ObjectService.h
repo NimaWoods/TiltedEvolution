@@ -9,6 +9,7 @@ struct World;
 struct ActivateEvent;
 struct TransportService;
 struct NotifyActivate;
+struct NotifyObjectRemoved;
 struct LockChangeEvent;
 struct NotifyLockChange;
 struct CellChangeEvent;
@@ -30,6 +31,7 @@ private:
     void OnAssignObjectsResponse(const AssignObjectsResponse&) noexcept;
     void OnActivate(const ActivateEvent&) noexcept;
     void OnActivateNotify(const NotifyActivate&) noexcept;
+    void OnObjectRemovedNotify(const NotifyObjectRemoved& acMessage) noexcept;
     void OnLockChange(const LockChangeEvent&) noexcept;
     void OnLockChangeNotify(const NotifyLockChange&) noexcept;
     void OnScriptAnimationEvent(const ScriptAnimationEvent&) noexcept;
@@ -46,6 +48,7 @@ private:
     entt::scoped_connection m_cellChangeConnection;
     entt::scoped_connection m_onActivateConnection;
     entt::scoped_connection m_activateConnection;
+    entt::scoped_connection m_objectRemovedConnection;
     entt::scoped_connection m_lockChangeConnection;
     entt::scoped_connection m_lockChangeNotifyConnection;
     entt::scoped_connection m_assignObjectConnection;

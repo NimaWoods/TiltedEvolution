@@ -14,6 +14,8 @@
 #include <Messages/AssignObjectsResponse.h>
 #include <Messages/ScriptAnimationRequest.h>
 #include <Messages/NotifyScriptAnimation.h>
+#include <Messages/RequestObjectRemove.h>
+#include <Messages/NotifyObjectRemoved.h>
 
 ObjectService::ObjectService(World& aWorld, entt::dispatcher& aDispatcher)
     : m_world(aWorld)
@@ -23,6 +25,7 @@ ObjectService::ObjectService(World& aWorld, entt::dispatcher& aDispatcher)
     m_activateConnection = aDispatcher.sink<PacketEvent<ActivateRequest>>().connect<&ObjectService::OnActivate>(this);
     m_lockChangeConnection = aDispatcher.sink<PacketEvent<LockChangeRequest>>().connect<&ObjectService::OnLockChange>(this);
     m_scriptAnimationConnection = aDispatcher.sink<PacketEvent<ScriptAnimationRequest>>().connect<&ObjectService::OnScriptAnimationRequest>(this);
+    m_objectRemoveConnection = aDispatcher.sink<PacketEvent<RequestObjectRemove>>().connect<&ObjectService::OnObjectRemove>(this);
 }
 
 // TODO(cosideci): the cell handling of objects need to be revamped.
@@ -84,8 +87,13 @@ void ObjectService::OnAssignObjectsRequest(const PacketEvent<AssignObjectsReques
             auto& objectComponent = view.get<ObjectComponent>(*iter);
             objectData.CurrentLockData = objectComponent.CurrentLockData;
 
-            auto& inventoryComponent = view.get<InventoryComponent>(*iter);
-            objectData.CurrentInventory = inventoryComponent.Content;
+            // With per player loot the server has no say about a container's contents, so it must not
+            // send its snapshot back or it would overwrite what this player looted.
+            if (GameServer::Get()->IsLootShared())
+            {
+                auto& inventoryComponent = view.get<InventoryComponent>(*iter);
+                objectData.CurrentInventory = inventoryComponent.Content;
+            }
 
             objectData.IsSenderFirst = false;
 
@@ -129,6 +137,22 @@ void ObjectService::OnActivate(const PacketEvent<ActivateRequest>& acMessage) co
         if (pPlayer != acMessage.pPlayer && pPlayer->GetCellComponent().Cell == acMessage.Packet.CellId)
         {
             pPlayer->Send(notifyActivate);
+        }
+    }
+}
+
+void ObjectService::OnObjectRemove(const PacketEvent<RequestObjectRemove>& acMessage) const noexcept
+{
+    NotifyObjectRemoved notify{};
+    notify.Id = acMessage.Packet.Id;
+
+    // Everyone that is in the same cell has to drop the reference, otherwise they would still see an
+    // item that no longer exists for the player that picked it up.
+    for (auto pPlayer : m_world.GetPlayerManager())
+    {
+        if (pPlayer != acMessage.pPlayer && pPlayer->GetCellComponent().Cell == acMessage.Packet.CellId)
+        {
+            pPlayer->Send(notify);
         }
     }
 }

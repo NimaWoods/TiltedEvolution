@@ -64,6 +64,9 @@ struct OverlayService
 
     void SetPlayerHealthPercentage(uint32_t aFormId) const noexcept;
 
+    //! Pushes the markers the compass overlay draws. The payload is a 'kind:id:bearing:distance;' list.
+    void SetCompassMarkers(const std::string& acPayload) const noexcept;
+
 protected:
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnConnectedEvent(const ConnectedEvent&) noexcept;

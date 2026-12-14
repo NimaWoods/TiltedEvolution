@@ -4,6 +4,7 @@
 
 #include <Services/PlayerService.h>
 #include <Services/CharacterService.h>
+#include <Services/PartyService.h>
 #include <GameServer.h>
 
 #include <Messages/ShiftGridCellRequest.h>
@@ -16,6 +17,10 @@
 #include <Messages/NotifyRespawn.h>
 #include <Messages/PlayerLevelRequest.h>
 #include <Messages/NotifyPlayerLevel.h>
+#include <Messages/RequestPlayerRevive.h>
+#include <Messages/NotifyPlayerRevive.h>
+#include <Messages/RequestPlayerDownedState.h>
+#include <Messages/NotifyPlayerDownedState.h>
 #include <Messages/NotifyPlayerCellChanged.h>
 
 #include <Setting.h>
@@ -31,6 +36,8 @@ PlayerService::PlayerService(World& aWorld, entt::dispatcher& aDispatcher) noexc
     , m_exteriorCellEnterConnection(aDispatcher.sink<PacketEvent<EnterExteriorCellRequest>>().connect<&PlayerService::HandleExteriorCellEnter>(this))
     , m_playerRespawnConnection(aDispatcher.sink<PacketEvent<PlayerRespawnRequest>>().connect<&PlayerService::OnPlayerRespawnRequest>(this))
     , m_playerLevelConnection(aDispatcher.sink<PacketEvent<PlayerLevelRequest>>().connect<&PlayerService::OnPlayerLevelRequest>(this))
+    , m_playerReviveConnection(aDispatcher.sink<PacketEvent<RequestPlayerRevive>>().connect<&PlayerService::OnPlayerReviveRequest>(this))
+    , m_playerDownedStateConnection(aDispatcher.sink<PacketEvent<RequestPlayerDownedState>>().connect<&PlayerService::OnPlayerDownedStateRequest>(this))
 {
 }
 
@@ -213,5 +220,50 @@ void PlayerService::OnPlayerLevelRequest(const PacketEvent<PlayerLevelRequest>& 
     notify.PlayerId = acMessage.pPlayer->GetId();
     notify.NewLevel = acMessage.Packet.NewLevel;
 
+
     GameServer::Get()->SendToPlayers(notify, acMessage.pPlayer);
+}
+
+void PlayerService::OnPlayerReviveRequest(const PacketEvent<RequestPlayerRevive>& acMessage) const noexcept
+{
+    auto& message = acMessage.Packet;
+
+    Player* pSender = acMessage.pPlayer;
+    if (message.TargetId == pSender->GetId())
+        return;
+
+    PartyService::Party* pParty = m_world.GetPartyService().GetPlayerParty(pSender);
+    if (!pParty)
+        return;
+
+    // Only party members can be revived. The distance check happens on the reviving client, the server
+    // does not know where the players are, so a modified client could revive from anywhere.
+    const auto memberIt = std::find_if(pParty->Members.begin(), pParty->Members.end(), [&message](const Player* apPlayer)
+    {
+        return apPlayer->GetId() == message.TargetId;
+    });
+
+    if (memberIt == pParty->Members.end())
+        return;
+
+    NotifyPlayerRevive notify{};
+    notify.PlayerId = message.TargetId;
+    notify.ReviverId = pSender->GetId();
+
+    GameServer::Get()->SendToParty(notify, pSender->GetParty());
+}
+
+void PlayerService::OnPlayerDownedStateRequest(const PacketEvent<RequestPlayerDownedState>& acMessage) const noexcept
+{
+    Player* pSender = acMessage.pPlayer;
+
+    PartyService::Party* pParty = m_world.GetPartyService().GetPlayerParty(pSender);
+    if (!pParty)
+        return;
+
+    NotifyPlayerDownedState notify{};
+    notify.PlayerId = pSender->GetId();
+    notify.Downed = acMessage.Packet.Downed;
+
+    GameServer::Get()->SendToParty(notify, pSender->GetParty(), pSender);
 }

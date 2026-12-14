@@ -15,6 +15,8 @@ struct PartyJoinedEvent;
 struct PartyLeftEvent;
 
 struct NotifyPlayerRespawn;
+struct NotifyPlayerRevive;
+struct NotifyPlayerDownedState;
 
 /**
  * @brief Handles logic related to the local player.
@@ -38,6 +40,8 @@ protected:
     void OnPlayerLevelEvent(const PlayerLevelEvent& acEvent) const noexcept;
     void OnPartyJoinedEvent(const PartyJoinedEvent& acEvent) noexcept;
     void OnPartyLeftEvent(const PartyLeftEvent& acEvent) noexcept;
+    void OnNotifyPlayerRevive(const NotifyPlayerRevive& acMessage) noexcept;
+    void OnNotifyPlayerDownedState(const NotifyPlayerDownedState& acMessage) noexcept;
 
 private:
     /**
@@ -45,6 +49,22 @@ private:
      */
     void RunRespawnUpdates() noexcept;
     void RunPostDeathUpdates() noexcept;
+    /**
+     * @brief Offers a revive to the local player when a party member is down next to them.
+     */
+    void RunReviveUpdates() noexcept;
+    /**
+     * @brief Brings the local player back up after another player revived them.
+     */
+    void RevivePlayer() noexcept;
+    /**
+     * @brief Tells the party that the local player went down, or got back up.
+     */
+    void SetDownedState(bool aDowned) noexcept;
+    /**
+     * @brief Id of the closest downed party member that is close enough to be revived, or 0.
+     */
+    [[nodiscard]] uint32_t FindReviveTarget() const noexcept;
     /**
      * @brief Make sure difficulty doesn't get changed while connected
      */
@@ -63,7 +83,11 @@ private:
     int32_t m_previousDifficulty = 6;
 
     bool m_isDeathSystemEnabled = true;
-
+    uint32_t m_reviveTimeSeconds = 5;
+    bool m_isDowned = false;
+    uint32_t m_downedHintPlayerId = 0;
+    //! Party members that are currently down and can be revived.
+    Vector<uint32_t> m_downedPlayers;
     bool m_knockdownStart = false;
     std::chrono::steady_clock::time_point m_knockdownDeadline;
 
@@ -83,6 +107,8 @@ private:
     entt::scoped_connection m_cellChangeConnection;
     entt::scoped_connection m_playerDialogueConnection;
     entt::scoped_connection m_playerLevelConnection;
+    entt::scoped_connection m_notifyReviveConnection;
+    entt::scoped_connection m_notifyDownedStateConnection;
     entt::scoped_connection m_partyJoinedConnection;
     entt::scoped_connection m_partyLeftConnection;
 };

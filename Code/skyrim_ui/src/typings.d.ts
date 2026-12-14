@@ -71,6 +71,9 @@ declare namespace SkyrimTogetherTypes {
 
   type SetHealthCallback = (playerId: number, health: number) => void;
 
+  /** Payload is a 'kind:id:bearing:distance;' list built by the client. */
+  type CompassMarkersCallback = (payload: string) => void;
+
   type SetLevelCallback = (playerId: number, level: number) => void;
 
   type SetCellCallback = (playerId: number, cellName: string) => void;
@@ -175,6 +178,12 @@ interface SkyrimTogether {
   ): void;
 
   on(event: 'setHealth', callback: SkyrimTogetherTypes.SetHealthCallback): void;
+
+  /** Add listener to the markers the compass overlay draws. */
+  on(
+    event: 'compassMarkers',
+    callback: SkyrimTogetherTypes.CompassMarkersCallback,
+  ): void;
 
   /** Add listener to when one player change level in server. */
   on(event: 'setLevel', callback: SkyrimTogetherTypes.SetLevelCallback): void;
@@ -302,6 +311,11 @@ interface SkyrimTogether {
   off(
     event: 'setHealth',
     callback?: SkyrimTogetherTypes.SetHealthCallback,
+  ): void;
+
+  off(
+    event: 'compassMarkers',
+    callback?: SkyrimTogetherTypes.CompassMarkersCallback,
   ): void;
 
   off(event: 'setLevel', callback?: SkyrimTogetherTypes.SetLevelCallback): void;

@@ -296,6 +296,13 @@ void OverlayService::SetPlayerHealthPercentage(uint32_t aFormId) const noexcept
     m_pOverlay->ExecuteAsync("setHealth", pArguments);
 }
 
+void OverlayService::SetCompassMarkers(const std::string& acPayload) const noexcept
+{
+    auto pArguments = CefListValue::Create();
+    pArguments->SetString(0, acPayload);
+    m_pOverlay->ExecuteAsync("compassMarkers", pArguments);
+}
+
 void OverlayService::OnUpdate(const UpdateEvent&) noexcept
 {
     RunDebugDataUpdates();

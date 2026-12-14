@@ -20,6 +20,10 @@
 #include <Messages/EnterInteriorCellRequest.h>
 #include <Messages/PlayerDialogueRequest.h>
 #include <Messages/PlayerLevelRequest.h>
+#include <Messages/RequestPlayerRevive.h>
+#include <Messages/NotifyPlayerRevive.h>
+#include <Messages/RequestPlayerDownedState.h>
+#include <Messages/NotifyPlayerDownedState.h>
 
 #include <Structs/ServerSettings.h>
 
@@ -31,6 +35,20 @@
 #include <AI/AIProcess.h>
 #include <EquipManager.h>
 #include <Forms/TESRace.h>
+
+#include <Services/PartyService.h>
+#include <Utils.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+//! Key that revives a downed party member, change this if it collides with a mod binding.
+constexpr int kReviveKey = 'F';
+//! How close the downed party member has to be to be revivable, in game units.
+constexpr float kReviveRadius = 200.f;
+} // namespace
 
 PlayerService::PlayerService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept
     : m_world(aWorld)
@@ -48,12 +66,15 @@ PlayerService::PlayerService(World& aWorld, entt::dispatcher& aDispatcher, Trans
     m_playerLevelConnection = m_dispatcher.sink<PlayerLevelEvent>().connect<&PlayerService::OnPlayerLevelEvent>(this);
     m_partyJoinedConnection = aDispatcher.sink<PartyJoinedEvent>().connect<&PlayerService::OnPartyJoinedEvent>(this);
     m_partyLeftConnection = aDispatcher.sink<PartyLeftEvent>().connect<&PlayerService::OnPartyLeftEvent>(this);
+    m_notifyReviveConnection = aDispatcher.sink<NotifyPlayerRevive>().connect<&PlayerService::OnNotifyPlayerRevive>(this);
+    m_notifyDownedStateConnection = aDispatcher.sink<NotifyPlayerDownedState>().connect<&PlayerService::OnNotifyPlayerDownedState>(this);
 }
 
 void PlayerService::OnUpdate(const UpdateEvent&) noexcept
 {
     RunRespawnUpdates();
     RunPostDeathUpdates();
+    RunReviveUpdates();
     RunDifficultyUpdates();
     RunLevelUpdates();
     RunBeastFormDetection();
@@ -75,6 +96,12 @@ void PlayerService::OnDisconnected(const DisconnectedEvent& acEvent) noexcept
     m_serverDifficulty = m_previousDifficulty = 6;
 
     ToggleDeathSystem(false);
+
+    // Forget the downed state of everyone, a new session starts from scratch.
+    m_isDowned = false;
+    m_downedPlayers.clear();
+    m_downedHintPlayerId = 0;
+    m_reviveTimeSeconds = 5;
 
     TESGlobal* pKillMove = Cast<TESGlobal>(TESForm::GetById(0x100F19));
     pKillMove->f = 1.f;
@@ -100,6 +127,8 @@ void PlayerService::OnServerSettingsReceived(const ServerSettings& acSettings) n
     }
 
     ToggleDeathSystem(acSettings.DeathSystemEnabled);
+
+    m_reviveTimeSeconds = acSettings.ReviveTimeSeconds;
 }
 
 void PlayerService::OnNotifyPlayerRespawn(const NotifyPlayerRespawn& acMessage) const noexcept
@@ -208,14 +237,28 @@ void PlayerService::RunRespawnUpdates() noexcept
         m_cachedPowerId = pPlayer->equippedShout ? pPlayer->equippedShout->formID : 0;
 
         s_startTimer = false;
+
+        // We are not bleeding out anymore: either we got revived or we respawned.
+        SetDownedState(false);
         return;
     }
 
     if (!s_startTimer)
     {
         s_startTimer = true;
-        m_respawnDeadline = std::chrono::steady_clock::now() + 5s;
-        FadeOutGame(true, true, 3.0f, true, 2.0f);
+
+        SetDownedState(true);
+
+        if (m_reviveTimeSeconds > 0)
+        {
+            m_respawnDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(m_reviveTimeSeconds);
+            FadeOutGame(true, true, 3.0f, true, 2.0f);
+        }
+        else
+        {
+            // Zero: no timer, no fade. The player stays down until a party member revives them.
+            Utils::ShowHudMessage(String("You are down. A party member has to revive you."));
+        }
 
         // If a player dies not by its health reaching 0, getting it up from its bleedout state isn't possible
         // just by setting its health back to max. Therefore, put it to 0.
@@ -224,6 +267,9 @@ void PlayerService::RunRespawnUpdates() noexcept
 
         pPlayer->PayCrimeGoldToAllFactions();
     }
+
+    if (m_reviveTimeSeconds == 0)
+        return;
 
     const auto cNow = std::chrono::steady_clock::now();
     if (cNow >= m_respawnDeadline)
@@ -348,4 +394,145 @@ void PlayerService::ToggleDeathSystem(bool aSet) noexcept
     m_isDeathSystemEnabled = aSet;
 
     PlayerCharacter::Get()->SetPlayerRespawnMode(aSet);
+}
+
+void PlayerService::RunReviveUpdates() noexcept
+{
+    if (!m_isDeathSystemEnabled || !m_transport.IsOnline())
+        return;
+
+    // Someone that is down themselves cannot revive anybody.
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+    if (pPlayer->actorState.IsBleedingOut())
+        return;
+
+    const uint32_t cTargetId = FindReviveTarget();
+
+    if (cTargetId == 0)
+    {
+        m_downedHintPlayerId = 0;
+        return;
+    }
+
+    // Only nag the player when the target changes, showing this every frame would be unbearable.
+    if (cTargetId != m_downedHintPlayerId)
+    {
+        m_downedHintPlayerId = cTargetId;
+
+        String name;
+        const auto& players = m_world.GetPartyService().GetPlayers();
+        const auto itor = players.find(cTargetId);
+        if (itor != players.end())
+            name = itor->second;
+
+        const String message = name.empty() ? String("Press F to revive your party member") : String(fmt::format("Press F to revive {}", name));
+        Utils::ShowHudMessage(message);
+    }
+
+    if ((GetAsyncKeyState(kReviveKey) & 0x01) != 0)
+    {
+        RequestPlayerRevive request{};
+        request.TargetId = cTargetId;
+
+        if (!m_transport.Send(request))
+            spdlog::error("{}: failed to send the revive request", __FUNCTION__);
+    }
+}
+
+uint32_t PlayerService::FindReviveTarget() const noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+
+    uint32_t targetId = 0;
+    float bestDistance = kReviveRadius;
+
+    for (const uint32_t cPlayerId : m_downedPlayers)
+    {
+        const Actor* pActor = Utils::GetByServerId<Actor>(cPlayerId);
+        if (!pActor)
+            continue;
+
+        const float deltaX = pActor->position.x - pPlayer->position.x;
+        const float deltaY = pActor->position.y - pPlayer->position.y;
+        const float deltaZ = pActor->position.z - pPlayer->position.z;
+        const float distance = std::sqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
+
+        if (distance > bestDistance)
+            continue;
+
+        bestDistance = distance;
+        targetId = cPlayerId;
+    }
+
+    return targetId;
+}
+
+void PlayerService::SetDownedState(bool aDowned) noexcept
+{
+    if (m_isDowned == aDowned)
+        return;
+
+    m_isDowned = aDowned;
+
+    if (!m_transport.IsOnline())
+        return;
+
+    RequestPlayerDownedState request{};
+    request.Downed = aDowned;
+
+    if (!m_transport.Send(request))
+        spdlog::error("{}: failed to send the downed state", __FUNCTION__);
+}
+
+void PlayerService::RevivePlayer() noexcept
+{
+    PlayerCharacter* pPlayer = PlayerCharacter::Get();
+
+    // Same way out of the bleedout state our own respawn uses, just without moving the player:
+    // make the bleedout recoverable, which makes the game send its BleedoutRecover event, and push
+    // the health back up.
+    pPlayer->SetNoBleedoutRecovery(false);
+    pPlayer->DispelAllSpells();
+    pPlayer->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, ActorValueInfo::kHealth, 1000000);
+
+    // Unrecoverable again for the next time we go down.
+    pPlayer->SetNoBleedoutRecovery(true);
+
+    // A short grace period, otherwise the next hit puts us straight back on the floor.
+    PlayerCharacter::SetGodMode(true);
+    m_godmodeStart = true;
+    m_godmodeDeadline = std::chrono::steady_clock::now() + 2000ms;
+
+    // In case the respawn timer already faded the screen to black.
+    FadeOutGame(false, true, 0.5f, true, 2.f);
+
+    SetDownedState(false);
+}
+
+void PlayerService::OnNotifyPlayerRevive(const NotifyPlayerRevive& acMessage) noexcept
+{
+    if (acMessage.PlayerId != m_transport.GetLocalPlayerId())
+        return;
+
+    RevivePlayer();
+
+    Utils::ShowHudMessage(String("You have been revived."));
+}
+
+void PlayerService::OnNotifyPlayerDownedState(const NotifyPlayerDownedState& acMessage) noexcept
+{
+    const auto itor = std::find(m_downedPlayers.begin(), m_downedPlayers.end(), acMessage.PlayerId);
+
+    if (acMessage.Downed)
+    {
+        if (itor == m_downedPlayers.end())
+            m_downedPlayers.push_back(acMessage.PlayerId);
+    }
+    else if (itor != m_downedPlayers.end())
+    {
+        m_downedPlayers.erase(itor);
+
+        if (m_downedHintPlayerId == acMessage.PlayerId)
+            m_downedHintPlayerId = 0;
+    }
 }

@@ -1,0 +1,15 @@
+<div class="compass-strip" [style.width.%]="widthPercent">
+  @for (marker of markers; track marker.kind + ':' + marker.id) {
+    <div
+      class="marker"
+      [class.is-ping]="marker.kind === 1"
+      [class.is-clamped]="marker.clamped"
+      [style.left.%]="marker.left"
+    >
+      <div class="icon"></div>
+      @if (marker.kind === 0) {
+        <span class="distance">{{ getDistanceLabel(marker) }}</span>
+      }
+    </div>
+  }
+</div>

@@ -16,6 +16,7 @@
 #include <Messages/NotifyLockChange.h>
 #include <Messages/ScriptAnimationRequest.h>
 #include <Messages/NotifyScriptAnimation.h>
+#include <Messages/NotifyObjectRemoved.h>
 
 #include <PlayerCharacter.h>
 #include <Forms/TESObjectCELL.h>
@@ -34,6 +35,7 @@ ObjectService::ObjectService(World& aWorld, entt::dispatcher& aDispatcher, Trans
     m_cellChangeConnection = aDispatcher.sink<CellChangeEvent>().connect<&ObjectService::OnCellChange>(this);
     m_onActivateConnection = aDispatcher.sink<ActivateEvent>().connect<&ObjectService::OnActivate>(this);
     m_activateConnection = aDispatcher.sink<NotifyActivate>().connect<&ObjectService::OnActivateNotify>(this);
+    m_objectRemovedConnection = aDispatcher.sink<NotifyObjectRemoved>().connect<&ObjectService::OnObjectRemovedNotify>(this);
     m_lockChangeConnection = aDispatcher.sink<LockChangeEvent>().connect<&ObjectService::OnLockChange>(this);
     m_lockChangeNotifyConnection = aDispatcher.sink<NotifyLockChange>().connect<&ObjectService::OnLockChangeNotify>(this);
     m_assignObjectConnection = aDispatcher.sink<AssignObjectsResponse>().connect<&ObjectService::OnAssignObjectsResponse>(this);
@@ -218,7 +220,10 @@ void ObjectService::OnAssignObjectsResponse(const AssignObjectsResponse& acMessa
             pObject->LockChange();
         }
 
-        if (pObject->baseForm->formType == FormType::Container)
+        // Per player loot: keep whatever this player has in the container instead of replacing it with
+        // the server's snapshot. That way everyone loots the same chest independently and nobody can
+        // take items away from somebody else.
+        if (pObject->baseForm->formType == FormType::Container && m_world.GetServerSettings().SharedLoot)
         {
             Inventory currentInventory = pObject->GetInventory();
 
@@ -246,6 +251,23 @@ entt::entity ObjectService::CreateObjectEntity(const uint32_t acFormId, const ui
     m_world.emplace<ObjectComponent>(entity, acServerId);
 
     return entity;
+}
+
+void ObjectService::OnObjectRemovedNotify(const NotifyObjectRemoved& acMessage) noexcept
+{
+    const uint32_t cObjectId = m_world.GetModSystem().GetGameId(acMessage.Id);
+
+    TESObjectREFR* pObject = Cast<TESObjectREFR>(TESForm::GetById(cObjectId));
+    if (!pObject)
+    {
+        spdlog::warn("{}: could not find object {:X} to remove", __FUNCTION__, cObjectId);
+        return;
+    }
+
+    // Disable instead of delete: persistent references belong to the game's cell data and deleting
+    // them upsets the loader. Disabling hides them and makes them non interactable, which is what a
+    // picked up item should be.
+    pObject->Disable();
 }
 
 void ObjectService::OnActivate(const ActivateEvent& acEvent) noexcept

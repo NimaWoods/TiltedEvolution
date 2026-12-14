@@ -589,6 +589,170 @@ TEST_CASE("Packets", "[encoding.packets]")
         REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
         REQUIRE(*CastUnique<NotifyInventorySnapshot>(std::move(pMessage)) == sendMessage);
     }
+
+    GIVEN("RequestPartyPing")
+    {
+        RequestPartyPing sendMessage;
+        sendMessage.Position.x = 1234.5f;
+        sendMessage.Position.y = -4321.25f;
+        sendMessage.Position.z = 42.0f;
+        sendMessage.WorldSpaceFormID = GameId(0, 0x3C);
+        sendMessage.CellFormID = GameId(0, 0x1A2B3C);
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ClientMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<RequestPartyPing>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("NotifyPartyPing")
+    {
+        NotifyPartyPing sendMessage;
+        sendMessage.SenderId = 0x10042;
+        sendMessage.Position.x = -1024.0f;
+        sendMessage.Position.y = 2048.5f;
+        sendMessage.Position.z = 128.0f;
+        sendMessage.WorldSpaceFormID = GameId(0, 0x3C);
+        sendMessage.CellFormID = GameId(2, 0x15);
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ServerMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<NotifyPartyPing>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("RequestPlayerRevive")
+    {
+        RequestPlayerRevive sendMessage;
+        sendMessage.TargetId = 0x10042;
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ClientMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<RequestPlayerRevive>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("NotifyPlayerRevive")
+    {
+        NotifyPlayerRevive sendMessage;
+        sendMessage.PlayerId = 0x10042;
+        sendMessage.ReviverId = 0x20081;
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ServerMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<NotifyPlayerRevive>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("RequestObjectRemove")
+    {
+        RequestObjectRemove sendMessage;
+        sendMessage.Id = GameId(0, 0x1A2B3C);
+        sendMessage.CellId = GameId(0, 0x3C);
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ClientMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<RequestObjectRemove>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("RequestPlayerDownedState")
+    {
+        RequestPlayerDownedState sendMessage;
+        sendMessage.Downed = true;
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ClientMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<RequestPlayerDownedState>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("NotifyPlayerDownedState")
+    {
+        NotifyPlayerDownedState sendMessage;
+        sendMessage.PlayerId = 0x10042;
+        sendMessage.Downed = false;
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ServerMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<NotifyPlayerDownedState>(std::move(pMessage)) == sendMessage);
+    }
+
+    GIVEN("NotifyObjectRemoved")
+    {
+        NotifyObjectRemoved sendMessage;
+        sendMessage.Id = GameId(2, 0x1A2B3C);
+
+        Buffer buff(1000);
+        Buffer::Writer writer(&buff);
+        sendMessage.Serialize(writer);
+
+        Buffer::Reader reader(&buff);
+
+        const ServerMessageFactory factory;
+        auto pMessage = factory.Extract(reader);
+
+        REQUIRE(pMessage);
+        REQUIRE(pMessage->GetOpcode() == sendMessage.GetOpcode());
+        REQUIRE(*CastUnique<NotifyObjectRemoved>(std::move(pMessage)) == sendMessage);
+    }
 }
 
 TEST_CASE("StringCache", "[encoding.string_cache]")

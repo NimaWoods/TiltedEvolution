@@ -64,6 +64,9 @@ export class ClientService implements OnDestroy {
   /** Player health change. */
   public healthChange = new Subject<Player>();
 
+  /** Compass markers of the party members and the pings of the party. */
+  public compassMarkersChange = new Subject<string>();
+
   /** Player level change. */
   public levelChange = new Subject<Player>();
 
@@ -136,6 +139,7 @@ export class ClientService implements OnDestroy {
       this.onPlayerDisconnected.bind(this),
     );
     skyrimtogether.on('setHealth', this.onSetHealth.bind(this));
+    skyrimtogether.on('compassMarkers', this.onCompassMarkers.bind(this));
     skyrimtogether.on('setLevel', this.onSetLevel.bind(this));
     skyrimtogether.on('setCell', this.onSetCell.bind(this));
     skyrimtogether.on('setPlayer3dLoaded', this.onSetPlayer3dLoaded.bind(this));
@@ -176,6 +180,7 @@ export class ClientService implements OnDestroy {
     skyrimtogether.off('playerConnected');
     skyrimtogether.off('playerDisconnected');
     skyrimtogether.off('setHealth');
+    skyrimtogether.off('compassMarkers');
     skyrimtogether.off('setLevel');
     skyrimtogether.off('setCell');
     skyrimtogether.off('setPlayer3dLoaded');
@@ -485,6 +490,12 @@ export class ClientService implements OnDestroy {
   private onSetHealth(playerId: number, health: number) {
     this.zone.run(() => {
       this.healthChange.next(new Player({ id: playerId, health: health }));
+    });
+  }
+
+  private onCompassMarkers(payload: string) {
+    this.zone.run(() => {
+      this.compassMarkersChange.next(payload);
     });
   }
 

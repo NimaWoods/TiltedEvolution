@@ -12,6 +12,8 @@
 #include <Events/SetWaypointEvent.h>
 #include <Events/RemoveWaypointEvent.h>
 
+#include <Messages/RequestObjectRemove.h>
+
 #include <World.h>
 
 #include <Games/Skyrim/Forms/ActorValueInfo.h>
@@ -184,7 +186,28 @@ char TP_MAKE_THISCALL(HookPickUpObject, PlayerCharacter, TESObjectREFR* apObject
 
     ScopedInventoryOverride _;
 
-    return TiltedPhoques::ThisCall(RealPickUpObject, apThis, apObject, aCount, aUnk1, aUnk2);
+    const bool pickedUp = TiltedPhoques::ThisCall(RealPickUpObject, apThis, apObject, aCount, aUnk1, aUnk2);
+
+    // Persistent references are not covered by the temporary inventory sync, so without this the item
+    // would stay on the floor for every other player after being picked up. Servers that hand out loot
+    // per player want exactly that, hence the setting.
+    if (pickedUp && !apObject->IsTemporary() && World::Get().GetServerSettings().SharedLoot && World::Get().GetTransport().IsOnline())
+    {
+        RequestObjectRemove request{};
+        request.Id = GameId{};
+        request.CellId = GameId{};
+
+        modSystem.GetServerModId(apObject->formID, request.Id);
+
+        TESObjectCELL* pCell = apObject->GetParentCellEx();
+        if (pCell)
+            modSystem.GetServerModId(pCell->formID, request.CellId);
+
+        if (!World::Get().GetTransport().Send(request))
+            spdlog::error("{}: failed to send the object remove request", __FUNCTION__);
+    }
+
+    return pickedUp;
 }
 
 void TP_MAKE_THISCALL(HookSetBeastForm, void, void* apUnk1, void* apUnk2, bool aEntering)
