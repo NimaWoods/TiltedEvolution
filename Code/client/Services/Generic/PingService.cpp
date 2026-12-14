@@ -26,6 +26,10 @@
 
 namespace
 {
+//! F2/F3/F4/F6/F7/F8 are taken by the overlay and the debug service, F5/F9 by quicksave/quickload,
+//! F12 by Steam. F10 is free.
+constexpr int kPingKey = VK_F10;
+
 constexpr auto cPingLifetime = 10.0;
 constexpr auto cPushInterval = 0.1;
 constexpr auto cPingCooldown = 1.0;
@@ -64,7 +68,7 @@ void PingService::OnUpdate(const UpdateEvent& acEvent) noexcept
     if (!m_transport.IsOnline())
         return;
 
-    if ((GetAsyncKeyState(VK_F6) & 0x01) != 0 && m_currentTime - m_lastPingTime > cPingCooldown)
+    if ((GetAsyncKeyState(kPingKey) & 0x01) != 0 && m_currentTime - m_lastPingTime > cPingCooldown)
     {
         m_lastPingTime = m_currentTime;
         SendPing();
