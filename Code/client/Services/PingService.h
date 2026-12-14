@@ -2,6 +2,8 @@
 
 #include <Structs/Vector3_NetQuantize.h>
 
+#include <string>
+
 struct World;
 struct GameId;
 struct TransportService;
@@ -41,7 +43,8 @@ private:
     TransportService& m_transport;
 
     Vector<Ping> m_pings;
-    String m_lastPayload;
+    //! std::string, not TiltedPhoques::String: the payload goes straight into the CEF bridge.
+    std::string m_lastPayload;
 
     double m_currentTime{};
     double m_lastPushTime{};

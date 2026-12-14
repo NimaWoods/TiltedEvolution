@@ -132,7 +132,7 @@ void PingService::PushMarkers() noexcept
 
     // Markers are pushed as one compact string to keep the UI bridge free of object handling:
     // kind:senderId:bearingInDegrees:distanceInUnits separated by semicolons.
-    String payload;
+    std::string payload;
 
     auto appendMarker = [&](const uint32_t aKind, const uint32_t aId, const float aDeltaX, const float aDeltaY) noexcept
     {
