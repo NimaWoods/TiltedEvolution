@@ -49,15 +49,19 @@ void MapService::OnPartyPingRequest(const PacketEvent<RequestPartyPing>& acMessa
 {
     auto& message = acMessage.Packet;
 
-    const auto& partyComponent = acMessage.pPlayer->GetParty();
-    if (!partyComponent.JoinedPartyId.has_value())
-        return;
-
     NotifyPartyPing notify{};
     notify.SenderId = acMessage.GetSender()->GetId();
     notify.Position = message.Position;
     notify.WorldSpaceFormID = message.WorldSpaceFormID;
     notify.CellFormID = message.CellFormID;
+
+    const auto& partyComponent = acMessage.pPlayer->GetParty();
+    if (!partyComponent.JoinedPartyId.has_value())
+    {
+        // Solo there is nobody to share the ping with, but the player that set it should still see it.
+        acMessage.pPlayer->Send(notify);
+        return;
+    }
 
     // The sender keeps the ping as well, that way they see that it went through.
     GameServer::Get()->SendToParty(notify, partyComponent);
